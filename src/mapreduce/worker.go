@@ -1,11 +1,12 @@
 package mapreduce
 
-import "fmt"
-import "os"
-import "log"
-import "net/rpc"
-import "net"
-import "container/list"
+import (
+	"container/list" // import "os" // TCP에서는 파일 삭제가 필요 없으므로 주석 처리하거나 빼도 됩니다.
+	"fmt"
+	"log"
+	"net"
+	"net/rpc"
+)
 
 // Worker is a server waiting for DoJob or Shutdown RPCs
 
@@ -68,12 +69,25 @@ func RunWorker(MasterAddress string, me string,
 	wk.nRPC = nRPC
 	rpcs := rpc.NewServer()
 	rpcs.Register(wk)
-	os.Remove(me) // only needed for "unix"
-	l, e := net.Listen("unix", me)
+
+	// [수정됨] 윈도우 호환성 패치
+	// 1. 기존 Unix 소켓 파일 삭제 코드 제거 (TCP엔 필요 없음)
+	// os.Remove(me)
+
+	// 2. TCP 프로토콜 사용 및 자동 포트 할당 요청 (:0)
+	// "127.0.0.1:0"으로 요청하면 OS가 사용 가능한 빈 포트를 자동으로 잡아줍니다.
+	l, e := net.Listen("tcp", "127.0.0.1:0")
 	if e != nil {
 		log.Fatal("RunWorker: worker ", me, " error: ", e)
 	}
 	wk.l = l
+
+	// 3. [중요] 할당받은 실제 주소(IP:Port)로 내 이름(me)을 업데이트해야 합니다.
+	// 그래야 Master가 이 주소로 전화를 걸 수 있습니다.
+	me = l.Addr().String()
+	wk.name = me
+
+	// 4. 업데이트된 주소로 Master에게 등록
 	Register(MasterAddress, me)
 
 	// DON'T MODIFY CODE BELOW

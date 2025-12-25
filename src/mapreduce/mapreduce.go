@@ -1,16 +1,18 @@
 package mapreduce
 
-import "fmt"
-import "os"
-import "log"
-import "strconv"
-import "encoding/json"
-import "sort"
-import "container/list"
-import "net/rpc"
-import "net"
-import "bufio"
-import "hash/fnv"
+import (
+	"bufio"
+	"container/list"
+	"encoding/json"
+	"fmt"
+	"hash/fnv"
+	"log"
+	"net"
+	"net/rpc"
+	"os"
+	"sort"
+	"strconv"
+)
 
 // import "os/exec"
 
@@ -20,17 +22,17 @@ import "hash/fnv"
 // and the number of nMap and nReduce tasks.
 //
 // Split() splits the file f in nMap input files:
-//    f-0, f-1, ..., f-<nMap-1>
+// 	f-0, f-1, ..., f-<nMap-1>
 // one for each Map job.
 //
 // DoMap() runs Map on each map file and produces nReduce files for each
-// map file.  Thus, there will be nMap x nReduce files after all map
+// map file. 	Thus, there will be nMap x nReduce files after all map
 // jobs are done:
-//    f-0-0, ..., f-0-0, f-0-<nReduce-1>, ...,
-//    f-<nMap-1>-0, ... f-<nMap-1>-<nReduce-1>.
+// 	f-0-0, ..., f-0-0, f-0-<nReduce-1>, ...,
+// 	f-<nMap-1>-0, ... f-<nMap-1>-<nReduce-1>.
 //
 // DoReduce() collects <nReduce> reduce files from each map (f-*-<reduce>),
-// and runs Reduce on those files.  This produces <nReduce> result files,
+// and runs Reduce on those files. 	This produces <nReduce> result files,
 // which Merge() merges into a single output.
 
 // Debugging
@@ -106,8 +108,25 @@ func (mr *MapReduce) Shutdown(args *ShutdownArgs, res *ShutdownReply) error {
 func (mr *MapReduce) StartRegistrationServer() {
 	rpcs := rpc.NewServer()
 	rpcs.Register(mr)
-	os.Remove(mr.MasterAddress) // only needed for "unix"
-	l, e := net.Listen("unix", mr.MasterAddress)
+
+	// [수정됨] 윈도우 호환성 패치
+	// 1. 유닉스 소켓 파일 삭제 코드 제거 (TCP엔 필요 없음)
+	// os.Remove(mr.MasterAddress)
+
+	// 2. TCP로 리스닝 시도
+	l, e := net.Listen("tcp", mr.MasterAddress)
+
+	// 3. 만약 go test가 유닉스 경로(/var/tmp...)를 줘서 에러가 나면,
+	//    자동으로 빈 포트(127.0.0.1:0)를 찾아서 할당합니다.
+	if e != nil {
+		l, e = net.Listen("tcp", "127.0.0.1:0")
+		if e == nil {
+			// 할당된 실제 IP:Port 주소로 MasterAddress를 업데이트해야 Worker들이 찾아옵니다.
+			mr.MasterAddress = l.Addr().String()
+		}
+	}
+
+	// 4. 그래도 에러면 진짜 문제 발생
 	if e != nil {
 		log.Fatal("RegstrationServer", mr.MasterAddress, " error: ", e)
 	}
